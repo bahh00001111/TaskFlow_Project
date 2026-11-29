@@ -28,7 +28,7 @@ Route::middleware('auth:sanctum')->group(function(){
 
         // Manager & Admin routes (សម្រាប់ Features បន្ទាប់ដូចជា Teams / Project Collaboration)
     Route::middleware('role:manager, admin')->group(function (){
-
+        //can add what u want to show in role admin and manager
     });
 
         // Admin-only routes (សម្រាប់ Feature 2: Admin Dashboard & User Management)
