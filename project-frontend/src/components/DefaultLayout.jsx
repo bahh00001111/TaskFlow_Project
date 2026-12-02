@@ -34,7 +34,7 @@ export default function DefaultLayout() {
                         TaskFlow Project Management
                     </div>
                     <div>
-                        {user.name}
+                        {user?.name}
                         &nbsp; &nbsp;
                         <button onClick={onLogout} className="btn-logout" style={{ cursor: 'pointer', padding: '5px 10px' }}>
                             Logout
