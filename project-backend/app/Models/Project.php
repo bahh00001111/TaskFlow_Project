@@ -17,4 +17,9 @@ class Project extends Model
     public function tasks(){
         return $this->hasMany(Task::class);
     }
+
+    public function team()
+{
+    return $this->belongsTo(Team::class, 'team_id');
+}
 }
