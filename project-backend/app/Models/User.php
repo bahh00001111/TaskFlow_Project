@@ -56,4 +56,14 @@ class User extends Authenticatable
     {
         return (bool) $this->is_active;
     }
+
+    // Teams ដែល User ជាម្ចាស់ (Owner)
+    public function ownedTeams(){
+        return $this->hasMany(Team::class, 'owner_id');
+    }
+
+    // Teams ដែល User ជាសមាជិក
+    public function teams(){
+        return $this->belongsToMany(Team::class, 'teams_user', 'user_id', 'team_id')->withPivot('role')->withTimestamps();
+    }
 }
