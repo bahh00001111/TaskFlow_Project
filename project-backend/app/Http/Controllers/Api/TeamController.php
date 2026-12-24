@@ -64,7 +64,98 @@ class TeamController extends Controller
             'success' => true,
             'message' => 'Team created successfully.',
             'data' => $team, 
+        ],201 );
+    }
+
+     // ៣. មើលព័ត៌មានលម្អិតរបស់ Team (ទាល់តែជា owner ឬ member ឬ admin)
+    public function show(Request $request, Team $team)
+    {
+        $user = $request->user();
+
+        $isMember = $team->members()->where('users.id', $user->id)->exists();
+        if ($team->owner_id !== $user->id && !$isMember && $user->role !== 'admin') {
+            return response()->json([
+                'success' => false,
+                'message' => 'Unauthorized access to this team.',
+            ], 403);
+        }
+
+        $team->load([
+            'owner:id,name,email,role',
+            'members:id,name,email,role',
+            'projects:id,name,description,user_id,team_id,created_at',
         ]);
+
+        return response()->json([
+            'success' => true,
+            'data' => $team,
+        ], 200);
+    }
+
+    // ៤. បន្ថែមសមាជិកចូល Team (បានតែ Team owner ឬ admin)
+    public function addMember(Request $request, Team $team)
+    {
+        $user = $request->user();
+
+        if ($team->owner_id !== $user->id && $user->role !== 'admin') {
+            return response()->json([
+                'success' => false,
+                'message' => 'Only the team owner or admin can add members.',
+            ], 403);
+        }
+
+        $validator = Validator::make($request->all(), [
+            'user_id' => 'required|exists:users,id',
+            'role' => 'nullable|string|in:lead,member',
+        ]);
+
+        if ($validator->fails()) {
+            return response()->json([
+                'success' => false,
+                'errors' => $validator->errors(),
+            ], 422);
+        }
+
+        $memberRole = $request->role ?? 'member';
+
+        $team->members()->syncWithoutDetaching([
+            $request->user_id => ['role' => $memberRole],
+        ]);
+
+        $team->load('members:id,name,email,role');
+
+        return response()->json([
+            'success' => true,
+            'message' => 'Member added to team successfully.',
+            'data' => $team->members,
+        ], 200);
+    }
+
+    // ៥. ដកសមាជិកចេញពី Team (មិនអាចដក owner ចេញបានទេ)
+    public function removeMember(Request $request, Team $team, User $member)
+    {
+        $user = $request->user();
+
+        if ($team->owner_id !== $user->id && $user->role !== 'admin') {
+            return response()->json([
+                'success' => false,
+                'message' => 'Only the team owner or admin can remove members.',
+            ], 403);
+        }
+
+        if ((int) $member->id === (int) $team->owner_id) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Cannot remove the team owner.',
+            ], 422);
+        }
+
+        $team->members()->detach($member->id);
+
+        return response()->json([
+            'success' => true,
+            'message' => 'Member removed from team successfully.',
+        ], 200);
     }
 
 }
