@@ -9,29 +9,46 @@ use Illuminate\Support\Facades\Validator;
 
 class ProjectController extends Controller
 {
-    // ១. បង្ហាញបញ្ជី Project ទាំងអស់របស់ User ដែលកំពុង Login (Read - Index)
+    // ១. បង្ហាញបញ្ជី Projects ដែល User ជាម្ចាស់, ជាសមាជិក Team របស់ Project, ឬជា Admin (Read - Index)
     public function index(Request $request)
-{
-    // ១. ចាប់ផ្តើម Query ពី projects របស់ user ដែលកំពុង login
-    $query = $request->user()->projects()->with('tasks');
+    {
+        // ១. ចាប់ផ្តើម Query ពី projects របស់ user ដែលកំពុង login
+        $user = $request->user();
+        $query = Project::query()
+            ->with(['tasks', 'team:id,name,owner_id', 'user:id,name,email,role']);
+        if ($user->role !== 'admin') {
+            $query->where(function ($q) use ($user) {
+                $q->where('user_id', $user->id)
+                    ->orWhereHas('team', function ($teamQuery) use ($user) {
+                        $teamQuery->where('owner_id', $user->id)
+                            ->orWhereHas('members', function ($memberQuery) use ($user) {
+                                $memberQuery->where('users.id', $user->id);
+                            });
+                    });
+            });
+        }
 
-    // ២. Filter តាមពាក្យ search បើមានបញ្ជូនមក
-    if ($request->filled('search')) {
-        $search = $request->search;
-        $query->where(function ($q) use ($search) {
-            $q->where('name', 'like', "%{$search}%")
-              ->orWhere('description', 'like', "%{$search}%");
-        });
+        // ២. Filter តាមពាក្យ search បើមានបញ្ជូនមក
+        if ($request->filled('search')) {
+            $search = $request->search;
+            $query->where(function ($q) use ($search) {
+                $q->where('name', 'like', "%{$search}%")
+                    ->orWhere('description', 'like', "%{$search}%");
+            });
+        }
+        // Filter តាម team_id បើមានបញ្ជូនមក
+        if ($request->filled('team_id')) {
+            $query->where('team_id', $request->team_id);
+        }
+
+        // ៣. Execute $query ជាមួយ paginate(10)
+        $projects = $query->latest()->paginate(10);
+
+        return response()->json([
+            'success' => true,
+            'data' => $projects
+        ], 200);
     }
-
-    // ៣. Execute $query ជាមួយ paginate(10)
-    $projects = $query->latest()->paginate(10);
-
-    return response()->json([
-        'success' => true,
-        'data' => $projects
-    ], 200);
-}
 
     // ២. បង្កើត Project ថ្មី (Create - Store)
     public function store(Request $request)
