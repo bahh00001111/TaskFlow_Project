@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
 use App\Models\Project;
+use App\Models\Team;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Validator;
 
@@ -50,28 +51,46 @@ class ProjectController extends Controller
         ], 200);
     }
 
-    // ២. បង្កើត Project ថ្មី (Create - Store)
+    // ២. ២. បង្កើត Project ថ្មី (អាចភ្ជាប់ team_id ជាមួយ Team ដែល User ជាម្ចាស់ ឬជាសមាជិក)
     public function store(Request $request)
     {
         $validator = Validator::make($request->all(), [
             'name' => 'required|string|max:255',
             'description' => 'nullable|string',
-            'status' => 'nullable|string|in:pending,in_progress,completed'
+            'status' => 'nullable|string|in:pending,in_progress,completed',
+            'team_id' => 'nullable|integer|exists:teams,id'
         ]);
 
         if ($validator->fails()) {
             return response()->json([
-                'succcess' => false,
-                'errror' => $validator->errors()
+                'success' => false,
+                'errors' => $validator->errors()
             ], 422);
         }
 
+        $user = $request->user();
+        $teamId = $request->team_id;
+
+            if ($teamId) {
+                $team = Team::find($teamId);
+                if (!$team || !$this->canAccessTeam($user, $team)) {
+                    return response()->json([
+                        'success' => false,
+                        'message' => 'You do not have access to assign a project to this team.',
+                    ], 403);
+                }
+            }
+        
+
         // បង្កើត Project ដោយភ្ជាប់ user_id ជាមួយ User ដែលកំពុង Login
-        $project = $request->user()->projects()->create([
+        $project = Project::create([
             'name' => $request->name,
             'description' => $request->description,
-            'status' => $request->status ?? 'pending'
+            'user_id' => $user->id,
+            'team_id' => $teamId,
         ]);
+
+        $project->load(['tasks', 'team:id,name,owner_id', 'user:id,name,email,role']);
 
         return response()->json([
             'success' => true,
