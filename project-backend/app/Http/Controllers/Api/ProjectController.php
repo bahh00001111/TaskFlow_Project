@@ -99,33 +99,34 @@ class ProjectController extends Controller
         ], 201);
     }
 
-    // ៣. បង្ហាញព័ត៌មានលម្អិតរបស់ Project ណាមួយ (Read - Show)
+    // ៣. បង្ហាញព័ត៌មានលម្អិតរបស់ Project (ម្ចាស់, សមាជិក Team, ឬ Admin)
     public function show(Request $request, Project $project)
     {
-        // ពិនិត្យមើលថាតើ Project នេះជារបស់ User ហ្នឹងមែន ឬអត់
-        if ($project->user_id !== $request->user()->id) {
+        // ពិនិត្យមើលថាតើ User មានសិទ្ធិមើល Project នេះឬអត់
+        if (!$this->canViewProject($request->user(), $project)) {
             return response()->json([
                 'success' => false,
-                'message' => 'Unauthorized access to this project.'
+                'message' => 'Unauthorized access to this project.',
             ], 403);
         }
-        // បង្ហាញ tasks ទាំងអស់ដែលស្ថិតក្នុង Project នេះ
-        $project->load('tasks');
+
+        $project->load(['tasks', 'team:id,name,owner_id', 'user:id,name,email,role']);
 
         return response()->json([
             'success' => true,
-            'data' => $project
+            'data' => $project,
         ], 200);
     }
 
-    // ៤. កែប្រែ Project (Update)
+    // ៤. កែប្រែ Project (ម្ចាស់ Project, Team Lead/Owner, ឬ Admin)
     public function update(Request $request, Project $project)
     {
-        // ពិនិត្យសិទ្ធិម្ចាស់ Project
-        if ($project->user_id !== $request->user()->id) {
+        $user = $request->user();
+
+        if (!$this->canManageProject($user, $project)) {
             return response()->json([
                 'success' => false,
-                'message' => 'Unauthorized access to this project.'
+                'message' => 'Unauthorized to update this project.',
             ], 403);
         }
 
@@ -133,21 +134,46 @@ class ProjectController extends Controller
             'name' => 'sometimes|required|string|max:255',
             'description' => 'nullable|string',
             'status' => 'nullable|string|in:pending,in_progress,completed',
+            'team_id' => 'nullable|integer|exists:teams,id',
         ]);
 
         if ($validator->fails()) {
             return response()->json([
                 'success' => false,
-                'errors' => $validator->errors()
+                'errors' => $validator->errors(),
             ], 422);
         }
 
-        $project->update($request->only(['title', 'description', 'status']));
+        $payload = [];
+        if ($request->has('name')) {
+            $payload['name'] = $request->name;
+        }
+        if ($request->has('description')) {
+            $payload['description'] = $request->description;
+        }
+        if ($request->has('team_id')) {
+            if ($request->team_id !== null) {
+                $team = Team::find($request->team_id);
+                if (!$team || !$this->canAccessTeam($user, $team)) {
+                    return response()->json([
+                        'success' => false,
+                        'message' => 'You do not have access to move this project to the selected team.',
+                    ], 403);
+                }
+            }
+            $payload['team_id'] = $request->team_id;
+        }
+
+        if (!empty($payload)) {
+            $project->update($payload);
+        }
+
+        $project->load(['tasks', 'team:id,name,owner_id', 'user:id,name,email,role']);
 
         return response()->json([
             'success' => true,
             'message' => 'Project updated successfully.',
-            'data' => $project
+            'data' => $project,
         ], 200);
     }
 
