@@ -177,21 +177,91 @@ class ProjectController extends Controller
         ], 200);
     }
 
-    // ៥. លុប Project (Delete - Destroy)
-    public function destroy(Request $request, Project $project)
+    // ៥. លុប Project (ម្ចាស់ Project, Team Owner, ឬ Admin)
+   public function destroy(Request $request, Project $project)
     {
-        // ពិនិត្យសិទ្ធិម្ចាស់ Project
-        if ($project->user_id !== $request->user()->id) {
+        $user = $request->user();
+
+        //ពិនិត្យថា User បច្ចុប្បន្នជា Owner របស់ Team ដែល Project នេះស្ថិតនៅឬអត់។
+        $isTeamOwner = $project->team && (int) $project->team->owner_id === (int) $user->id;
+
+        //ពិនិត្យថា User ដែល Login ជាម្ចាស់ Project ដែរឬទេ។
+        $isOwner = (int) $project->user_id === (int) $user->id;
+
+        //ពិនិត្យសិទ្ធិលុប Project
+        if (!$isOwner && !$isTeamOwner && $user->role !== 'admin') {
             return response()->json([
                 'success' => false,
-                'message' => 'Unauthorized access to this project.'
+                'message' => 'Unauthorized to delete this project.',
             ], 403);
         }
 
         $project->delete();
+
         return response()->json([
             'success' => true,
-            'message' => 'Project deleted successfully!!'
+            'message' => 'Project deleted successfully!!',
         ], 200);
+    }
+
+    //canAccessTeam() – ពិនិត្យសិទ្ធិ Team
+    private function canAccessTeam($user, Team $team): bool
+    {
+        if ($user->role === 'admin' || (int) $team->owner_id === (int) $user->id) {
+            return true;
+        }
+
+        return $team->members()->where('users.id', $user->id)->exists();
+    }
+
+    //canViewProject() – ពិនិត្យសិទ្ធិមើល Project
+    private function canViewProject($user, Project $project): bool
+    {
+        if ($user->role === 'admin' || (int) $project->user_id === (int) $user->id) {
+            return true;
+        }
+
+        //ពិនិត្យថា Project មាន team_id ដែរឬទេ។
+        if ($project->team_id) {
+            $project->loadMissing('team');
+
+            //បើមាន Team ID នោះបន្តទៅពិនិត្យ Team។
+            if ($project->team) {
+                return $this->canAccessTeam($user, $project->team);
+            }
+        }
+
+        return false;
+    }
+
+    //canManageProject() – ពិនិត្យសិទ្ធិគ្រប់គ្រង Project
+    private function canManageProject($user, Project $project): bool
+    {
+        if ($user->role === 'admin' || (int) $project->user_id === (int) $user->id) {
+            return true;
+        }
+
+        //ពិនិត្យថា Project មាន Team ID ឬអត់។
+        if ($project->team_id) {
+            $project->loadMissing('team');
+            $team = $project->team;
+            //ពិនិត្យថា Team មានឬអត់
+            if (!$team) {
+                return false;
+            }
+
+            //ពិនិត្យ Team Owner
+            if ((int) $team->owner_id === (int) $user->id) {
+                return true;
+            }
+
+            //ពិនិត្យ Team Member(ស្វែងរក User ក្នុង Team Members។)
+            $member = $team->members()->where('users.id', $user->id)->first();
+            if ($member && in_array($member->pivot->role, ['lead', 'member'], true)) {
+                return true;
+            }
+        }
+
+        return false;
     }
 }
