@@ -257,7 +257,7 @@ class ProjectController extends Controller
 
             //ពិនិត្យ Team Member(ស្វែងរក User ក្នុង Team Members។)
             $member = $team->members()->where('users.id', $user->id)->first();
-            if ($member && in_array($member->pivot->role, ['lead', 'member'], true)) {
+            if ($member && in_array($member->pivot->role, ['lead'], true)) {
                 return true;
             }
         }
